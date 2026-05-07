@@ -1,0 +1,368 @@
+# ============================================================
+# pantalla_Historial.yaml — Historial de solicitudes con filtros
+# ============================================================
+
+- pantalla_Historial As screen:
+    Properties:
+      Fill: =RGBA(243, 242, 241, 1)
+      OnVisible: |
+        =ClearCollect(
+          colHistorial,
+          tblSolicitudes
+        );
+        Set(filtroEstado, "Todos");
+        Set(filtroArea, "Todas");
+        Set(busquedaTexto, "")
+
+    Children:
+
+      # ── Header ──────────────────────────────────────────────────────────────
+      - rectHeaderH As rectangle:
+          Properties:
+            Fill: =RGBA(0, 120, 212, 1)
+            X: =0
+            Y: =0
+            Width: =Parent.Width
+            Height: =70
+
+      - btnVolverH As button:
+          Properties:
+            Text: ="← Inicio"
+            X: =10
+            Y: =15
+            Width: =100
+            Height: =38
+            Fill: =RGBA(0, 0, 0, 0)
+            Color: =RGBA(255, 255, 255, 1)
+            BorderThickness: =0
+            OnSelect: =Navigate(pantalla_Inicio, ScreenTransition.UnCover)
+
+      - lblTituloH As label:
+          Properties:
+            Text: ="Historial de solicitudes"
+            X: =120
+            Y: =0
+            Width: =400
+            Height: =70
+            Color: =RGBA(255, 255, 255, 1)
+            FontWeight: =FontWeight.Semibold
+            Size: =17
+            VerticalAlign: =VerticalAlign.Middle
+
+      - lblTotalH As label:
+          Properties:
+            Text: =Text(CountRows(galHistorial.AllItems)) & " resultado(s)"
+            X: =Parent.Width - 200
+            Y: =0
+            Width: =180
+            Height: =70
+            Color: =RGBA(200, 225, 255, 1)
+            Align: =Align.Right
+            VerticalAlign: =VerticalAlign.Middle
+            Size: =12
+
+      # ── Barra de filtros ─────────────────────────────────────────────────────
+      - rectFiltros As rectangle:
+          Properties:
+            X: =0
+            Y: =70
+            Width: =Parent.Width
+            Height: =65
+            Fill: =RGBA(255, 255, 255, 1)
+
+      - inpBusqueda As text:
+          Properties:
+            X: =20
+            Y: =83
+            Width: =220
+            Height: =38
+            Hint: ="Buscar por ID, descripción..."
+            BorderRadius: =4
+            BorderThickness: =1
+            OnChange: =Set(busquedaTexto, Lower(inpBusqueda.Text))
+
+      - ddFiltroEstado As dropdown:
+          Properties:
+            X: =255
+            Y: =83
+            Width: =160
+            Height: =38
+            Items: =["Todos","Pendiente N1","Pendiente N2","Pendiente N3","Aprobado","Rechazado"]
+            Default: ="Todos"
+            OnChange: =Set(filtroEstado, ddFiltroEstado.Selected.Value)
+
+      - ddFiltroArea As dropdown:
+          Properties:
+            X: =430
+            Y: =83
+            Width: =160
+            Height: =38
+            Items: =AddColumns(Distinct(tblAprobadores, Area), "Value", Area)
+            OnChange: =Set(filtroArea, ddFiltroArea.Selected.Value)
+
+      - btnLimpiarFiltros As button:
+          Properties:
+            Text: ="Limpiar"
+            X: =605
+            Y: =83
+            Width: =80
+            Height: =38
+            Fill: =RGBA(243, 242, 241, 1)
+            Color: =RGBA(50, 49, 48, 1)
+            BorderRadius: =4
+            BorderThickness: =1
+            OnSelect: |
+              =Set(filtroEstado, "Todos");
+              Set(filtroArea, "Todas");
+              Set(busquedaTexto, "");
+              Reset(inpBusqueda);
+              Reset(ddFiltroEstado);
+              Reset(ddFiltroArea)
+
+      # ── Cabecera de la tabla ─────────────────────────────────────────────────
+      - rectTableHeader As rectangle:
+          Properties:
+            X: =0
+            Y: =135
+            Width: =Parent.Width
+            Height: =36
+            Fill: =RGBA(237, 235, 233, 1)
+
+      - lblColID As label:
+          Properties:
+            Text: ="ID Solicitud"
+            X: =20
+            Y: =143
+            Width: =130
+            Height: =20
+            FontWeight: =FontWeight.Semibold
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblColSolicitante As label:
+          Properties:
+            Text: ="Solicitante"
+            X: =155
+            Y: =143
+            Width: =150
+            Height: =20
+            FontWeight: =FontWeight.Semibold
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblColDescripcion As label:
+          Properties:
+            Text: ="Descripción"
+            X: =310
+            Y: =143
+            Width: =200
+            Height: =20
+            FontWeight: =FontWeight.Semibold
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblColMonto As label:
+          Properties:
+            Text: ="Monto"
+            X: =515
+            Y: =143
+            Width: =120
+            Height: =20
+            FontWeight: =FontWeight.Semibold
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblColEstado As label:
+          Properties:
+            Text: ="Estado"
+            X: =640
+            Y: =143
+            Width: =120
+            Height: =20
+            FontWeight: =FontWeight.Semibold
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblColFecha As label:
+          Properties:
+            Text: ="Fecha"
+            X: =765
+            Y: =143
+            Width: =100
+            Height: =20
+            FontWeight: =FontWeight.Semibold
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      # ── Galería / tabla de resultados ────────────────────────────────────────
+      - galHistorial As gallery:
+          Properties:
+            Items: =Sort(
+                Filter(
+                  colHistorial,
+                  (filtroEstado = "Todos" Or Estado = filtroEstado) And
+                  (filtroArea = "Todas" Or Area = filtroArea) And
+                  (IsBlank(busquedaTexto) Or
+                   Lower(ID) in busquedaTexto Or
+                   busquedaTexto in Lower(Descripcion) Or
+                   busquedaTexto in Lower(Solicitante))
+                ),
+                FechaSolicitud, SortOrder.Descending
+              )
+            X: =0
+            Y: =171
+            Width: =Parent.Width
+            Height: =Parent.Height - 227
+            Layout: =Layout.Vertical
+            TemplatePadding: =0
+            TemplateSize: =52
+            ShowScrollbar: =true
+
+          Children:
+            - rectRowBg As rectangle:
+                Properties:
+                  X: =0
+                  Y: =0
+                  Width: =Parent.Width
+                  Height: =50
+                  Fill: =If(IsOdd(ThisItem.ItemNumber), RGBA(255,255,255,1), RGBA(250,249,248,1))
+
+            - lblRowID As label:
+                Properties:
+                  Text: =ThisItem.ID
+                  X: =20
+                  Y: =15
+                  Width: =130
+                  Height: =20
+                  Size: =12
+                  FontWeight: =FontWeight.Semibold
+                  Color: =RGBA(0, 120, 212, 1)
+
+            - lblRowSolicitante As label:
+                Properties:
+                  Text: =ThisItem.Solicitante
+                  X: =155
+                  Y: =15
+                  Width: =150
+                  Height: =20
+                  Size: =12
+
+            - lblRowDescripcion As label:
+                Properties:
+                  Text: =ThisItem.Descripcion
+                  X: =310
+                  Y: =15
+                  Width: =200
+                  Height: =20
+                  Size: =12
+                  Overflow: =Overflow.Hidden
+
+            - lblRowMonto As label:
+                Properties:
+                  Text: =ThisItem.Moneda & " " & Text(ThisItem.Monto, "#,##0.00")
+                  X: =515
+                  Y: =15
+                  Width: =120
+                  Height: =20
+                  Size: =12
+                  FontWeight: =FontWeight.Semibold
+
+            - rectRowEstado As rectangle:
+                Properties:
+                  X: =638
+                  Y: =13
+                  Width: =110
+                  Height: =24
+                  BorderRadius: =12
+                  Fill: =If(ThisItem.Estado = "Aprobado", RGBA(16, 124, 16, 1),
+                          If(ThisItem.Estado = "Rechazado", RGBA(197, 15, 31, 1),
+                          RGBA(255, 140, 0, 1)))
+
+            - lblRowEstado As label:
+                Properties:
+                  Text: =ThisItem.Estado
+                  X: =638
+                  Y: =13
+                  Width: =110
+                  Height: =24
+                  Align: =Align.Center
+                  VerticalAlign: =VerticalAlign.Middle
+                  Size: =10
+                  FontWeight: =FontWeight.Semibold
+                  Color: =RGBA(255, 255, 255, 1)
+
+            - lblRowFecha As label:
+                Properties:
+                  Text: =Text(ThisItem.FechaSolicitud, "[$-es-MX]dd/mm/yy")
+                  X: =765
+                  Y: =15
+                  Width: =100
+                  Height: =20
+                  Size: =12
+                  Color: =RGBA(96, 94, 92, 1)
+
+            - btnRowVer As button:
+                Properties:
+                  Text: ="Ver"
+                  X: =Parent.Width - 70
+                  Y: =13
+                  Width: =55
+                  Height: =24
+                  Fill: =RGBA(0, 120, 212, 1)
+                  Color: =RGBA(255, 255, 255, 1)
+                  BorderRadius: =4
+                  Size: =11
+                  OnSelect: |
+                    =Set(solicitudActual, ThisItem);
+                    Set(modoFormulario, "Ver");
+                    Navigate(pantalla_DetalleSolicitud, ScreenTransition.Cover)
+
+      # ── Nav inferior ─────────────────────────────────────────────────────────
+      - rectNavBarH As rectangle:
+          Properties:
+            X: =0
+            Y: =Parent.Height - 56
+            Width: =Parent.Width
+            Height: =56
+            Fill: =RGBA(255, 255, 255, 1)
+
+      - btnNavInicioH As button:
+          Properties:
+            Text: ="Inicio"
+            X: =0
+            Y: =Parent.Height - 56
+            Width: =Parent.Width / 3
+            Height: =56
+            Fill: =RGBA(255, 255, 255, 1)
+            Color: =RGBA(0, 120, 212, 1)
+            BorderThickness: =0
+            Size: =12
+            OnSelect: =Navigate(pantalla_Inicio, ScreenTransition.UnCover)
+
+      - btnNavNuevaH As button:
+          Properties:
+            Text: ="+ Solicitud"
+            X: =Parent.Width / 3
+            Y: =Parent.Height - 56
+            Width: =Parent.Width / 3
+            Height: =56
+            Fill: =RGBA(255, 255, 255, 1)
+            Color: =RGBA(0, 120, 212, 1)
+            BorderThickness: =0
+            Size: =12
+            OnSelect: |
+              =Set(modoFormulario, "Nueva");
+              Set(solicitudActual, Blank());
+              Navigate(pantalla_NuevaSolicitud, ScreenTransition.Cover)
+
+      - btnNavHistorialH As button:
+          Properties:
+            Text: ="Historial"
+            X: =Parent.Width * 2 / 3
+            Y: =Parent.Height - 56
+            Width: =Parent.Width / 3
+            Height: =56
+            Fill: =RGBA(0, 120, 212, 1)
+            Color: =RGBA(255, 255, 255, 1)
+            BorderThickness: =0
+            Size: =12

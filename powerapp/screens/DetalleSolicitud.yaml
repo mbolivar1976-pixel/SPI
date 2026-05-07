@@ -1,0 +1,515 @@
+# ============================================================
+# pantalla_DetalleSolicitud.yaml — Detalle y aprobación
+# ============================================================
+# Muestra el detalle completo de una solicitud.
+# Si modoFormulario = "Aprobar", muestra botones de decisión.
+# Registra la decisión y actualiza el estado en Excel.
+# ============================================================
+
+- pantalla_DetalleSolicitud As screen:
+    Properties:
+      Fill: =RGBA(243, 242, 241, 1)
+      OnVisible: |
+        =// Determinar el nivel en el que está el usuario actual
+        Set(nivelAprobadorActual,
+          If(Lower(solicitudActual.N1_Aprobador) = usuarioActual.email And solicitudActual.Estado = "Pendiente N1", 1,
+          If(Lower(solicitudActual.N2_Aprobador) = usuarioActual.email And solicitudActual.Estado = "Pendiente N2", 2,
+          If(Lower(solicitudActual.N3_Aprobador) = usuarioActual.email And solicitudActual.Estado = "Pendiente N3", 3,
+          0)))
+        );
+        Set(puedeAprobar, nivelAprobadorActual > 0 And modoFormulario = "Aprobar");
+        Set(comentariosDecision, "");
+        Set(procesandoDecision, false)
+
+    Children:
+
+      # ── Header ──────────────────────────────────────────────────────────────
+      - rectHeaderDS As rectangle:
+          Properties:
+            Fill: =RGBA(0, 120, 212, 1)
+            X: =0
+            Y: =0
+            Width: =Parent.Width
+            Height: =70
+
+      - btnVolverDS As button:
+          Properties:
+            Text: ="← Volver"
+            X: =10
+            Y: =15
+            Width: =100
+            Height: =38
+            Fill: =RGBA(0, 0, 0, 0)
+            Color: =RGBA(255, 255, 255, 1)
+            BorderThickness: =0
+            OnSelect: =Navigate(pantalla_Inicio, ScreenTransition.UnCover)
+
+      - lblTituloDS As label:
+          Properties:
+            Text: =solicitudActual.ID & " — Detalle de solicitud"
+            X: =120
+            Y: =0
+            Width: =600
+            Height: =70
+            Color: =RGBA(255, 255, 255, 1)
+            FontWeight: =FontWeight.Semibold
+            Size: =17
+            VerticalAlign: =VerticalAlign.Middle
+
+      - rectEstadoBadge As rectangle:
+          Properties:
+            X: =Parent.Width - 170
+            Y: =18
+            Width: =150
+            Height: =34
+            Fill: =If(
+                solicitudActual.Estado = "Aprobado", RGBA(16, 124, 16, 1),
+                If(solicitudActual.Estado = "Rechazado", RGBA(197, 15, 31, 1),
+                RGBA(255, 140, 0, 1))
+              )
+            BorderRadius: =17
+
+      - lblEstadoBadge As label:
+          Properties:
+            Text: =solicitudActual.Estado
+            X: =Parent.Width - 170
+            Y: =18
+            Width: =150
+            Height: =34
+            Color: =RGBA(255, 255, 255, 1)
+            Align: =Align.Center
+            VerticalAlign: =VerticalAlign.Middle
+            FontWeight: =FontWeight.Semibold
+            Size: =12
+
+      # ── Datos de la solicitud ────────────────────────────────────────────────
+      - rectDatosCard As rectangle:
+          Properties:
+            X: =20
+            Y: =85
+            Width: =Parent.Width - 40
+            Height: =310
+            Fill: =RGBA(255, 255, 255, 1)
+            BorderRadius: =8
+            DropShadow: =DropShadow.Light
+
+      - lblSeccionDatos As label:
+          Properties:
+            Text: ="Información de la solicitud"
+            X: =40
+            Y: =100
+            Width: =400
+            Height: =26
+            FontWeight: =FontWeight.Semibold
+            Size: =14
+            Color: =RGBA(0, 120, 212, 1)
+
+      # Fila 1: Solicitante | Fecha
+      - lblSolicitanteLbl As label:
+          Properties:
+            Text: ="Solicitante"
+            X: =40
+            Y: =135
+            Width: =150
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblSolicitanteVal As label:
+          Properties:
+            Text: =solicitudActual.Solicitante & " · " & solicitudActual.Area
+            X: =40
+            Y: =157
+            Width: =300
+            Height: =22
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - lblFechaLbl As label:
+          Properties:
+            Text: ="Fecha de solicitud"
+            X: =Parent.Width / 2
+            Y: =135
+            Width: =150
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblFechaVal As label:
+          Properties:
+            Text: =Text(solicitudActual.FechaSolicitud, "[$-es-MX]dd/mm/yyyy hh:mm")
+            X: =Parent.Width / 2
+            Y: =157
+            Width: =300
+            Height: =22
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      # Fila 2: Proveedor | Tipo de Gasto
+      - lblProveedorLbl As label:
+          Properties:
+            Text: ="Proveedor"
+            X: =40
+            Y: =192
+            Width: =150
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblProveedorVal As label:
+          Properties:
+            Text: =solicitudActual.Proveedor
+            X: =40
+            Y: =214
+            Width: =300
+            Height: =22
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - lblTipoGastoLbl As label:
+          Properties:
+            Text: ="Tipo de gasto"
+            X: =Parent.Width / 2
+            Y: =192
+            Width: =150
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblTipoGastoVal As label:
+          Properties:
+            Text: =solicitudActual.TipoGasto
+            X: =Parent.Width / 2
+            Y: =214
+            Width: =300
+            Height: =22
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      # Monto destacado
+      - rectMontoDestacado As rectangle:
+          Properties:
+            X: =40
+            Y: =249
+            Width: =280
+            Height: =60
+            Fill: =RGBA(0, 120, 212, 1)
+            BorderRadius: =8
+
+      - lblMontoDestacadoLbl As label:
+          Properties:
+            Text: ="Monto total"
+            X: =52
+            Y: =253
+            Width: =260
+            Height: =20
+            Color: =RGBA(180, 210, 240, 1)
+            Size: =11
+
+      - lblMontoDestacadoVal As label:
+          Properties:
+            Text: =solicitudActual.Moneda & " " & Text(solicitudActual.Monto, "[$-es-MX]#,##0.00")
+            X: =52
+            Y: =272
+            Width: =260
+            Height: =30
+            Color: =RGBA(255, 255, 255, 1)
+            FontWeight: =FontWeight.Bold
+            Size: =22
+
+      - lblNivelesReqLbl As label:
+          Properties:
+            Text: ="Niveles de aprobación:"
+            X: =350
+            Y: =253
+            Width: =180
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblNivelesReqVal As label:
+          Properties:
+            Text: =Text(solicitudActual.NivelesRequeridos) & " nivel(es)"
+            X: =350
+            Y: =272
+            Width: =180
+            Height: =30
+            FontWeight: =FontWeight.Bold
+            Size: =18
+            Color: =RGBA(0, 120, 212, 1)
+
+      # Descripción y Justificación
+      - lblDescripcionLbl As label:
+          Properties:
+            Text: ="Descripción"
+            X: =40
+            Y: =325
+            Width: =150
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblDescripcionVal As label:
+          Properties:
+            Text: =solicitudActual.Descripcion
+            X: =40
+            Y: =347
+            Width: =Parent.Width - 80
+            Height: =22
+            Size: =13
+
+      - lblJustificacionLbl As label:
+          Properties:
+            Text: ="Justificación"
+            X: =40
+            Y: =380
+            Width: =150
+            Height: =20
+            Size: =11
+            Color: =RGBA(96, 94, 92, 1)
+
+      - lblJustificacionVal As label:
+          Properties:
+            Text: =solicitudActual.Justificacion
+            X: =40
+            Y: =402
+            Width: =Parent.Width - 80
+            Height: =40
+            Size: =12
+            Color: =RGBA(50, 49, 48, 1)
+
+      # ── Historial de aprobaciones ────────────────────────────────────────────
+      - rectHistorialCard As rectangle:
+          Properties:
+            X: =20
+            Y: =415
+            Width: =Parent.Width - 40
+            Height: =200
+            Fill: =RGBA(255, 255, 255, 1)
+            BorderRadius: =8
+            DropShadow: =DropShadow.Light
+
+      - lblHistorialTitulo As label:
+          Properties:
+            Text: ="Historial de aprobaciones"
+            X: =40
+            Y: =430
+            Width: =400
+            Height: =26
+            FontWeight: =FontWeight.Semibold
+            Size: =14
+            Color: =RGBA(0, 120, 212, 1)
+
+      # Nivel 1
+      - rectN1Row As rectangle:
+          Properties:
+            X: =40
+            Y: =465
+            Width: =Parent.Width - 80
+            Height: =40
+            Fill: =If(solicitudActual.N1_Decision = "Aprobado", RGBA(223, 246, 214, 1),
+                    If(solicitudActual.N1_Decision = "Rechazado", RGBA(253, 231, 233, 1),
+                    RGBA(243, 242, 241, 1)))
+            BorderRadius: =4
+
+      - lblN1Row As label:
+          Properties:
+            Text: =If(
+                solicitudActual.N1_Decision = "Aprobado",
+                  "✔ N1 Supervisor (" & solicitudActual.N1_Aprobador & ") — Aprobado el " & Text(solicitudActual.N1_Fecha, "[$-es-MX]dd/mm/yyyy"),
+                If(solicitudActual.N1_Decision = "Rechazado",
+                  "✘ N1 Supervisor (" & solicitudActual.N1_Aprobador & ") — Rechazado el " & Text(solicitudActual.N1_Fecha, "[$-es-MX]dd/mm/yyyy"),
+                  "⏳ N1 Supervisor (" & solicitudActual.N1_Aprobador & ") — Pendiente"
+                )
+              )
+            X: =52
+            Y: =475
+            Width: =Parent.Width - 120
+            Height: =22
+            Size: =12
+
+      # Nivel 2
+      - rectN2Row As rectangle:
+          Properties:
+            X: =40
+            Y: =512
+            Width: =Parent.Width - 80
+            Height: =40
+            Fill: =If(solicitudActual.NivelesRequeridos < 2, RGBA(230, 230, 230, 1),
+                    If(solicitudActual.N2_Decision = "Aprobado", RGBA(223, 246, 214, 1),
+                    If(solicitudActual.N2_Decision = "Rechazado", RGBA(253, 231, 233, 1),
+                    RGBA(243, 242, 241, 1))))
+            BorderRadius: =4
+
+      - lblN2Row As label:
+          Properties:
+            Text: =If(solicitudActual.NivelesRequeridos < 2, "— N2 Director — No requerido para este monto",
+                If(solicitudActual.N2_Decision = "Aprobado",
+                  "✔ N2 Director (" & solicitudActual.N2_Aprobador & ") — Aprobado el " & Text(solicitudActual.N2_Fecha, "[$-es-MX]dd/mm/yyyy"),
+                If(solicitudActual.N2_Decision = "Rechazado",
+                  "✘ N2 Director (" & solicitudActual.N2_Aprobador & ") — Rechazado",
+                  "⏳ N2 Director (" & solicitudActual.N2_Aprobador & ") — Pendiente"
+                ))
+              )
+            X: =52
+            Y: =522
+            Width: =Parent.Width - 120
+            Height: =22
+            Size: =12
+
+      # Nivel 3
+      - rectN3Row As rectangle:
+          Properties:
+            X: =40
+            Y: =559
+            Width: =Parent.Width - 80
+            Height: =40
+            Fill: =If(solicitudActual.NivelesRequeridos < 3, RGBA(230, 230, 230, 1),
+                    If(solicitudActual.N3_Decision = "Aprobado", RGBA(223, 246, 214, 1),
+                    If(solicitudActual.N3_Decision = "Rechazado", RGBA(253, 231, 233, 1),
+                    RGBA(243, 242, 241, 1))))
+            BorderRadius: =4
+
+      - lblN3Row As label:
+          Properties:
+            Text: =If(solicitudActual.NivelesRequeridos < 3, "— N3 CFO — No requerido para este monto",
+                If(solicitudActual.N3_Decision = "Aprobado",
+                  "✔ N3 CFO (" & solicitudActual.N3_Aprobador & ") — Aprobado el " & Text(solicitudActual.N3_Fecha, "[$-es-MX]dd/mm/yyyy"),
+                If(solicitudActual.N3_Decision = "Rechazado",
+                  "✘ N3 CFO (" & solicitudActual.N3_Aprobador & ") — Rechazado",
+                  "⏳ N3 CFO (" & solicitudActual.N3_Aprobador & ") — Pendiente"
+                ))
+              )
+            X: =52
+            Y: =569
+            Width: =Parent.Width - 120
+            Height: =22
+            Size: =12
+
+      # ── Panel de decisión (solo si puedeAprobar = true) ─────────────────────
+      - rectDecisionCard As rectangle:
+          Properties:
+            Visible: =puedeAprobar
+            X: =20
+            Y: =630
+            Width: =Parent.Width - 40
+            Height: =180
+            Fill: =RGBA(255, 255, 255, 1)
+            BorderRadius: =8
+            DropShadow: =DropShadow.Semibold
+            BorderColor: =RGBA(0, 120, 212, 1)
+            BorderThickness: =2
+
+      - lblDecisionTitulo As label:
+          Properties:
+            Visible: =puedeAprobar
+            Text: ="Tu decisión (Nivel " & Text(nivelAprobadorActual) & ")"
+            X: =40
+            Y: =646
+            Width: =400
+            Height: =26
+            FontWeight: =FontWeight.Semibold
+            Size: =14
+            Color: =RGBA(0, 120, 212, 1)
+
+      - lblComentariosDecision As label:
+          Properties:
+            Visible: =puedeAprobar
+            Text: ="Comentarios (opcional)"
+            X: =40
+            Y: =680
+            Width: =200
+            Height: =22
+            Size: =12
+            FontWeight: =FontWeight.Semibold
+
+      - inpComentariosDecision As text:
+          Properties:
+            Visible: =puedeAprobar
+            X: =40
+            Y: =705
+            Width: =Parent.Width - 80
+            Height: =55
+            Mode: =TextMode.MultiLine
+            Hint: ="Agrega comentarios, condiciones o notas para el solicitante..."
+            BorderThickness: =1
+            BorderRadius: =4
+            OnChange: =Set(comentariosDecision, inpComentariosDecision.Text)
+
+      - btnAprobar As button:
+          Properties:
+            Visible: =puedeAprobar
+            Disabled: =procesandoDecision
+            Text: =If(procesandoDecision, "Procesando...", "✔ Aprobar")
+            X: =Parent.Width - 340
+            Y: =770
+            Width: =140
+            Height: =44
+            Fill: =RGBA(16, 124, 16, 1)
+            Color: =RGBA(255, 255, 255, 1)
+            BorderRadius: =4
+            FontWeight: =FontWeight.Semibold
+            Size: =14
+            OnSelect: |
+              =Set(procesandoDecision, true);
+              // Determinar qué columnas actualizar según el nivel
+              If(
+                nivelAprobadorActual = 1,
+                Patch(tblSolicitudes, solicitudActual, {
+                  N1_Decision: "Aprobado",
+                  N1_Fecha: Now(),
+                  N1_Comentarios: comentariosDecision,
+                  Estado: If(solicitudActual.NivelesRequeridos >= 2, "Pendiente N2", "Aprobado"),
+                  FechaResolucion: If(solicitudActual.NivelesRequeridos < 2, Now(), Blank())
+                }),
+                If(
+                  nivelAprobadorActual = 2,
+                  Patch(tblSolicitudes, solicitudActual, {
+                    N2_Decision: "Aprobado",
+                    N2_Fecha: Now(),
+                    N2_Comentarios: comentariosDecision,
+                    Estado: If(solicitudActual.NivelesRequeridos >= 3, "Pendiente N3", "Aprobado"),
+                    FechaResolucion: If(solicitudActual.NivelesRequeridos < 3, Now(), Blank())
+                  }),
+                  // Nivel 3
+                  Patch(tblSolicitudes, solicitudActual, {
+                    N3_Decision: "Aprobado",
+                    N3_Fecha: Now(),
+                    N3_Comentarios: comentariosDecision,
+                    Estado: "Aprobado",
+                    FechaResolucion: Now()
+                  })
+                )
+              );
+              Set(procesandoDecision, false);
+              Notify("Solicitud aprobada correctamente.", NotificationType.Success);
+              Navigate(pantalla_Inicio, ScreenTransition.UnCover)
+
+      - btnRechazar As button:
+          Properties:
+            Visible: =puedeAprobar
+            Disabled: =procesandoDecision
+            Text: ="✘ Rechazar"
+            X: =Parent.Width - 185
+            Y: =770
+            Width: =140
+            Height: =44
+            Fill: =RGBA(197, 15, 31, 1)
+            Color: =RGBA(255, 255, 255, 1)
+            BorderRadius: =4
+            FontWeight: =FontWeight.Semibold
+            Size: =14
+            OnSelect: |
+              =Set(procesandoDecision, true);
+              If(
+                nivelAprobadorActual = 1,
+                Patch(tblSolicitudes, solicitudActual, {N1_Decision: "Rechazado", N1_Fecha: Now(), N1_Comentarios: comentariosDecision, Estado: "Rechazado", FechaResolucion: Now()}),
+                If(
+                  nivelAprobadorActual = 2,
+                  Patch(tblSolicitudes, solicitudActual, {N2_Decision: "Rechazado", N2_Fecha: Now(), N2_Comentarios: comentariosDecision, Estado: "Rechazado", FechaResolucion: Now()}),
+                  Patch(tblSolicitudes, solicitudActual, {N3_Decision: "Rechazado", N3_Fecha: Now(), N3_Comentarios: comentariosDecision, Estado: "Rechazado", FechaResolucion: Now()})
+                )
+              );
+              Set(procesandoDecision, false);
+              Notify("Solicitud rechazada.", NotificationType.Warning);
+              Navigate(pantalla_Inicio, ScreenTransition.UnCover)

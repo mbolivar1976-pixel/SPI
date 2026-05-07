@@ -1,0 +1,374 @@
+# ============================================================
+# pantalla_NuevaSolicitud.yaml — Formulario de nueva solicitud
+# ============================================================
+# Valida campos requeridos, calcula niveles de aprobación,
+# guarda en Excel y dispara el flujo de Power Automate.
+# ============================================================
+
+- pantalla_NuevaSolicitud As screen:
+    Properties:
+      Fill: =RGBA(243, 242, 241, 1)
+      OnVisible: |
+        =// Resetear el formulario al entrar
+        Reset(inpDescripcion);
+        Reset(inpMonto);
+        Reset(inpProveedor);
+        Reset(inpJustificacion);
+        Set(areaSeleccionada, Blank());
+        Set(tipoGastoSeleccionado, Blank());
+        Set(monedaSeleccionada, "USD");
+        Set(mostrarError, false);
+        Set(guardando, false)
+
+    Children:
+
+      # ── Header ──────────────────────────────────────────────────────────────
+      - rectHeaderNS As rectangle:
+          Properties:
+            Fill: =RGBA(0, 120, 212, 1)
+            X: =0
+            Y: =0
+            Width: =Parent.Width
+            Height: =70
+
+      - btnVolver As button:
+          Properties:
+            Text: ="← Volver"
+            X: =10
+            Y: =15
+            Width: =100
+            Height: =38
+            Fill: =RGBA(0, 0, 0, 0)
+            Color: =RGBA(255, 255, 255, 1)
+            BorderThickness: =0
+            OnSelect: =Navigate(pantalla_Inicio, ScreenTransition.UnCover)
+
+      - lblTituloNS As label:
+          Properties:
+            Text: ="Nueva Solicitud de Compra"
+            X: =120
+            Y: =0
+            Width: =500
+            Height: =70
+            Color: =RGBA(255, 255, 255, 1)
+            FontWeight: =FontWeight.Semibold
+            Size: =17
+            VerticalAlign: =VerticalAlign.Middle
+
+      # ── Formulario ──────────────────────────────────────────────────────────
+      - rectFormCard As rectangle:
+          Properties:
+            X: =20
+            Y: =85
+            Width: =Parent.Width - 40
+            Height: =Parent.Height - 160
+            Fill: =RGBA(255, 255, 255, 1)
+            BorderRadius: =8
+            DropShadow: =DropShadow.Light
+
+      # ── Descripción ─────────────────────────────────────────────────────────
+      - lblDescripcion As label:
+          Properties:
+            Text: ="Descripción *"
+            X: =40
+            Y: =100
+            Width: =300
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - inpDescripcion As text:
+          Properties:
+            X: =40
+            Y: =126
+            Width: =Parent.Width - 80
+            Height: =40
+            Hint: ="Ej: Suscripción anual Salesforce Enterprise"
+            MaxLength: =500
+            Mode: =TextMode.SingleLine
+            BorderColor: =If(mostrarError And IsBlank(inpDescripcion.Text), RGBA(197, 15, 31, 1), RGBA(200, 198, 196, 1))
+            BorderThickness: =1
+            BorderRadius: =4
+
+      # ── Área y Tipo de Gasto (fila) ──────────────────────────────────────────
+      - lblArea As label:
+          Properties:
+            Text: ="Área *"
+            X: =40
+            Y: =185
+            Width: =200
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - ddArea As dropdown:
+          Properties:
+            X: =40
+            Y: =211
+            Width: =(Parent.Width - 100) / 2
+            Height: =40
+            Items: =Distinct(tblAprobadores, Area)
+            OnChange: =Set(areaSeleccionada, ddArea.SelectedText.Value)
+            BorderColor: =If(mostrarError And IsBlank(ddArea.Selected.Value), RGBA(197, 15, 31, 1), RGBA(200, 198, 196, 1))
+
+      - lblTipoGasto As label:
+          Properties:
+            Text: ="Tipo de gasto *"
+            X: =(Parent.Width - 100) / 2 + 60
+            Y: =185
+            Width: =200
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - ddTipoGasto As dropdown:
+          Properties:
+            X: =(Parent.Width - 100) / 2 + 60
+            Y: =211
+            Width: =(Parent.Width - 100) / 2
+            Height: =40
+            Items: =["Capex","Opex","Marketing","Viajes","Servicios Profesionales","TI / Software","Otro"]
+            OnChange: =Set(tipoGastoSeleccionado, ddTipoGasto.Selected.Value)
+
+      # ── Proveedor ────────────────────────────────────────────────────────────
+      - lblProveedor As label:
+          Properties:
+            Text: ="Proveedor *"
+            X: =40
+            Y: =270
+            Width: =300
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - inpProveedor As text:
+          Properties:
+            X: =40
+            Y: =296
+            Width: =Parent.Width - 80
+            Height: =40
+            Hint: ="Nombre del proveedor o prestador de servicio"
+            BorderColor: =If(mostrarError And IsBlank(inpProveedor.Text), RGBA(197, 15, 31, 1), RGBA(200, 198, 196, 1))
+            BorderThickness: =1
+            BorderRadius: =4
+
+      # ── Monto y Moneda (fila) ────────────────────────────────────────────────
+      - lblMonto As label:
+          Properties:
+            Text: ="Monto *"
+            X: =40
+            Y: =355
+            Width: =200
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - inpMonto As text:
+          Properties:
+            X: =40
+            Y: =381
+            Width: =(Parent.Width - 100) / 2
+            Height: =40
+            Hint: ="0.00"
+            Mode: =TextMode.SingleLine
+            Format: =TextFormat.Number
+            BorderColor: =If(mostrarError And (IsBlank(inpMonto.Text) Or Value(inpMonto.Text) <= 0), RGBA(197, 15, 31, 1), RGBA(200, 198, 196, 1))
+            BorderThickness: =1
+            BorderRadius: =4
+
+      - lblMoneda As label:
+          Properties:
+            Text: ="Moneda"
+            X: =(Parent.Width - 100) / 2 + 60
+            Y: =355
+            Width: =100
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - ddMoneda As dropdown:
+          Properties:
+            X: =(Parent.Width - 100) / 2 + 60
+            Y: =381
+            Width: =120
+            Height: =40
+            Items: =["USD","MXN","EUR","CAD"]
+            Default: =monedaBase
+            OnChange: =Set(monedaSeleccionada, ddMoneda.Selected.Value)
+
+      # ── Indicador de niveles requeridos ─────────────────────────────────────
+      - rectNivelesIndicador As rectangle:
+          Properties:
+            X: =40
+            Y: =440
+            Width: =Parent.Width - 80
+            Height: =50
+            Fill: =If(
+                Value(inpMonto.Text) >= umbralN3, RGBA(255, 234, 166, 1),
+                If(Value(inpMonto.Text) >= umbralN2, RGBA(199, 224, 244, 1),
+                RGBA(223, 246, 214, 1))
+              )
+            BorderRadius: =6
+            Visible: =Value(inpMonto.Text) > 0
+
+      - lblNivelesTexto As label:
+          Properties:
+            Text: =If(
+                Value(inpMonto.Text) >= umbralN3,
+                  "⚠️ Monto ≥ " & monedaBase & " " & Text(umbralN3,"#,##0") & " → Requiere 3 niveles de aprobación (Supervisor → Director → CFO)",
+                If(
+                  Value(inpMonto.Text) >= umbralN2,
+                  "📋 Monto ≥ " & monedaBase & " " & Text(umbralN2,"#,##0") & " → Requiere 2 niveles de aprobación (Supervisor → Director)",
+                  "✅ Monto < " & monedaBase & " " & Text(umbralN2,"#,##0") & " → Requiere 1 nivel de aprobación (Supervisor)"
+                )
+              )
+            X: =52
+            Y: =449
+            Width: =Parent.Width - 104
+            Height: =30
+            Size: =12
+            VerticalAlign: =VerticalAlign.Middle
+            Visible: =Value(inpMonto.Text) > 0
+
+      # ── Centro de Costo ──────────────────────────────────────────────────────
+      - lblCentroCosto As label:
+          Properties:
+            Text: ="Centro de costo *"
+            X: =40
+            Y: =508
+            Width: =300
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - inpCentroCosto As text:
+          Properties:
+            X: =40
+            Y: =534
+            Width: =(Parent.Width - 100) / 2
+            Height: =40
+            Hint: ="Ej: CC-MKT-001"
+            BorderThickness: =1
+            BorderRadius: =4
+
+      # ── Justificación ────────────────────────────────────────────────────────
+      - lblJustificacion As label:
+          Properties:
+            Text: ="Justificación del negocio *"
+            X: =40
+            Y: =593
+            Width: =300
+            Height: =24
+            FontWeight: =FontWeight.Semibold
+            Size: =13
+
+      - inpJustificacion As text:
+          Properties:
+            X: =40
+            Y: =619
+            Width: =Parent.Width - 80
+            Height: =90
+            Hint: ="Describe por qué es necesaria esta compra y el impacto en el negocio..."
+            Mode: =TextMode.MultiLine
+            MaxLength: =1000
+            BorderColor: =If(mostrarError And IsBlank(inpJustificacion.Text), RGBA(197, 15, 31, 1), RGBA(200, 198, 196, 1))
+            BorderThickness: =1
+            BorderRadius: =4
+
+      # ── Mensaje de error ─────────────────────────────────────────────────────
+      - lblError As label:
+          Properties:
+            Text: ="Por favor completa todos los campos obligatorios (*)"
+            Visible: =mostrarError
+            X: =40
+            Y: =720
+            Width: =Parent.Width - 80
+            Height: =24
+            Color: =RGBA(197, 15, 31, 1)
+            Size: =12
+            FontWeight: =FontWeight.Semibold
+
+      # ── Botones de acción ────────────────────────────────────────────────────
+      - btnEnviarSolicitud As button:
+          Properties:
+            Text: =If(guardando, "Enviando...", "Enviar solicitud")
+            X: =Parent.Width - 220
+            Y: =Parent.Height - 65
+            Width: =200
+            Height: =44
+            Fill: =If(guardando, RGBA(160, 160, 160, 1), RGBA(0, 120, 212, 1))
+            Color: =RGBA(255, 255, 255, 1)
+            BorderRadius: =4
+            FontWeight: =FontWeight.Semibold
+            Disabled: =guardando
+            OnSelect: |
+              =// Validación de campos obligatorios
+              If(
+                IsBlank(inpDescripcion.Text) Or
+                IsBlank(areaSeleccionada) Or
+                IsBlank(tipoGastoSeleccionado) Or
+                IsBlank(inpProveedor.Text) Or
+                IsBlank(inpMonto.Text) Or
+                Value(inpMonto.Text) <= 0 Or
+                IsBlank(inpJustificacion.Text),
+                Set(mostrarError, true),
+                // Campos válidos — calcular niveles y guardar
+                Set(mostrarError, false);
+                Set(guardando, true);
+                // Calcular niveles requeridos
+                Set(nivelesRequeridos, If(Value(inpMonto.Text) >= umbralN3, 3, If(Value(inpMonto.Text) >= umbralN2, 2, 1)));
+                // Obtener aprobadores del área
+                Set(aprobadoresArea, LookUp(colAprobadores, Area = areaSeleccionada));
+                // Guardar en Excel
+                Patch(
+                  tblSolicitudes,
+                  Defaults(tblSolicitudes),
+                  {
+                    ID: "SOL-" & Text(Year(Now())) & "-" & Text(CountRows(tblSolicitudes) + 1, "00000"),
+                    FechaSolicitud: Now(),
+                    Solicitante: usuarioActual.nombre,
+                    EmailSolicitante: usuarioActual.email,
+                    Area: areaSeleccionada,
+                    CentroCosto: inpCentroCosto.Text,
+                    TipoGasto: tipoGastoSeleccionado,
+                    Proveedor: inpProveedor.Text,
+                    Descripcion: inpDescripcion.Text,
+                    Monto: Value(inpMonto.Text),
+                    Moneda: monedaSeleccionada,
+                    Justificacion: inpJustificacion.Text,
+                    Estado: "Pendiente N1",
+                    NivelesRequeridos: nivelesRequeridos,
+                    N1_Aprobador: aprobadoresArea.N1_Email,
+                    N2_Aprobador: If(nivelesRequeridos >= 2, aprobadoresArea.N2_Email, ""),
+                    N3_Aprobador: If(nivelesRequeridos >= 3, aprobadoresArea.N3_Email, "")
+                  }
+                );
+                // Disparar flujo de Power Automate
+                // (Reemplazar 'flujoAprobacion' con el nombre real del conector)
+                // flujoAprobacion.Run(
+                //   solicitudID,
+                //   usuarioActual.email,
+                //   inpDescripcion.Text,
+                //   Value(inpMonto.Text),
+                //   monedaSeleccionada,
+                //   aprobadoresArea.N1_Email,
+                //   nivelesRequeridos
+                // );
+                Set(guardando, false);
+                Notify("Solicitud enviada correctamente. Recibirás notificaciones por email.", NotificationType.Success);
+                Navigate(pantalla_Inicio, ScreenTransition.UnCover)
+              )
+
+      - btnCancelar As button:
+          Properties:
+            Text: ="Cancelar"
+            X: =Parent.Width - 440
+            Y: =Parent.Height - 65
+            Width: =140
+            Height: =44
+            Fill: =RGBA(255, 255, 255, 1)
+            Color: =RGBA(50, 49, 48, 1)
+            BorderColor: =RGBA(200, 198, 196, 1)
+            BorderThickness: =1
+            BorderRadius: =4
+            OnSelect: =Navigate(pantalla_Inicio, ScreenTransition.UnCover)

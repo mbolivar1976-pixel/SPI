@@ -1,0 +1,67 @@
+# ============================================================
+# App.yaml — Configuración global de la PowerApp "SPI Aprobaciones"
+# Power Apps Canvas App Source (compatible con pac canvas pack)
+# ============================================================
+
+App:
+  Properties:
+    BackEnabled: =true
+    MinScreenHeight: =640
+    MinScreenWidth: =1024
+    OnStart: |
+      =// Cargar usuario actual
+      Set(usuarioActual, {
+        email: Lower(User().Email),
+        nombre: User().FullName,
+        imagen: User().Image
+      });
+      // Cargar configuración desde Excel
+      ClearCollect(
+        colConfiguracion,
+        Filter(tblConfiguracion, true)
+      );
+      // Umbrales de aprobación
+      Set(umbralN2, Value(LookUp(colConfiguracion, Clave = "UmbralN2", Valor)));
+      Set(umbralN3, Value(LookUp(colConfiguracion, Clave = "UmbralN3", Valor)));
+      Set(monedaBase, LookUp(colConfiguracion, Clave = "MonedaBase", Valor));
+      // Cargar aprobadores del área del usuario (si aplica)
+      ClearCollect(
+        colAprobadores,
+        tblAprobadores
+      );
+      // Navegar a inicio
+      Navigate(pantalla_Inicio, ScreenTransition.None)
+
+  # ─── Colecciones y variables globales ───────────────────────────────────────
+  # Variables de contexto (definidas en OnStart, documentadas aquí)
+  #
+  # usuarioActual    : Record  — email, nombre, imagen del usuario logueado
+  # umbralN2         : Number  — monto mínimo para nivel 2
+  # umbralN3         : Number  — monto mínimo para nivel 3
+  # monedaBase       : Text    — moneda del sistema (USD, MXN, etc.)
+  # colConfiguracion : Table   — parámetros de tblConfiguracion
+  # colAprobadores   : Table   — todos los aprobadores por área
+  # solicitudActual  : Record  — solicitud seleccionada (set al navegar al detalle)
+  # modoFormulario   : Text    — "Nueva" | "Editar" | "Ver"
+
+  # ─── Conexiones de datos requeridas ─────────────────────────────────────────
+  # 1. Excel Online (Business) — conectar a SolicitudesCompras.xlsx
+  #    Tablas: tblSolicitudes, tblAprobadores, tblConfiguracion
+  # 2. Office 365 Users — para obtener datos del usuario actual
+  # 3. Power Automate — para disparar el flujo de aprobación
+
+  # ─── Paleta de colores (usar en todas las pantallas) ────────────────────────
+  # colorPrimario   : RGBA(0, 120, 212, 1)    — Azul Microsoft
+  # colorSecundario : RGBA(16, 110, 190, 1)   — Azul oscuro
+  # colorExito      : RGBA(16, 124, 16, 1)    — Verde aprobado
+  # colorAlerta     : RGBA(197, 15, 31, 1)    — Rojo rechazado
+  # colorAdvertencia: RGBA(255, 140, 0, 1)    — Naranja pendiente
+  # colorFondo      : RGBA(243, 242, 241, 1)  — Fondo gris claro
+  # colorTexto      : RGBA(50, 49, 48, 1)     — Texto principal
+
+  # ─── Función helper: calcular niveles requeridos ────────────────────────────
+  # (Usar como fórmula inline donde se necesite)
+  # =If(
+  #     monto >= umbralN3, 3,
+  #     If(monto >= umbralN2, 2, 1)
+  # )

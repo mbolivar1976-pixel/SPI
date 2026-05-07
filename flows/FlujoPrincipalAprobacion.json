@@ -1,0 +1,410 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Flujo principal de aprobación de compras y gastos con niveles dinámicos",
+    "version": "1.0.0",
+    "author": "SPI — Sistema de Aprobación de Compras"
+  },
+  "parameters": {
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    }
+  },
+
+  "triggers": {
+    "manual": {
+      "type": "Request",
+      "kind": "PowerApp",
+      "description": "Disparado desde la PowerApp al crear una nueva solicitud",
+      "inputs": {
+        "schema": {
+          "type": "object",
+          "required": ["solicitudID", "emailSolicitante", "descripcion", "monto", "moneda", "n1Aprobador", "nivelesRequeridos"],
+          "properties": {
+            "solicitudID":       { "type": "string",  "description": "Identificador único de la solicitud (ej: SOL-2024-00045)" },
+            "emailSolicitante":  { "type": "string",  "description": "Email del solicitante" },
+            "nombreSolicitante": { "type": "string" },
+            "descripcion":       { "type": "string" },
+            "monto":             { "type": "number" },
+            "moneda":            { "type": "string" },
+            "tipoGasto":         { "type": "string" },
+            "proveedor":         { "type": "string" },
+            "justificacion":     { "type": "string" },
+            "n1Aprobador":       { "type": "string",  "description": "Email del aprobador Nivel 1" },
+            "n2Aprobador":       { "type": "string",  "description": "Email del aprobador Nivel 2 (vacío si no aplica)" },
+            "n3Aprobador":       { "type": "string",  "description": "Email del aprobador Nivel 3 (vacío si no aplica)" },
+            "nivelesRequeridos": { "type": "integer", "enum": [1, 2, 3] }
+          }
+        }
+      }
+    }
+  },
+
+  "actions": {
+
+    "Inicializar_RunID": {
+      "type": "InitializeVariable",
+      "runAfter": {},
+      "inputs": {
+        "variables": [{
+          "name": "flowRunID",
+          "type": "string",
+          "value": "@{workflow().run.name}"
+        }]
+      }
+    },
+
+    "Inicializar_ResultadoFinal": {
+      "type": "InitializeVariable",
+      "runAfter": { "Inicializar_RunID": ["Succeeded"] },
+      "inputs": {
+        "variables": [{
+          "name": "resultadoFinal",
+          "type": "string",
+          "value": "Pendiente"
+        }]
+      }
+    },
+
+    "Actualizar_FlowRunID_en_Excel": {
+      "type": "OpenApiConnection",
+      "runAfter": { "Inicializar_ResultadoFinal": ["Succeeded"] },
+      "description": "Guarda el ID del run en Excel para rastreo/debug",
+      "inputs": {
+        "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+        "parameters": {
+          "source": "me",
+          "drive": "SolicitudesCompras.xlsx",
+          "file": "SolicitudesCompras.xlsx",
+          "table": "tblSolicitudes",
+          "idColumn": "ID",
+          "idValue": "@triggerBody()?['solicitudID']",
+          "item": {
+            "FlowRunID": "@variables('flowRunID')"
+          }
+        }
+      }
+    },
+
+    "Enviar_Confirmacion_Solicitante": {
+      "type": "OpenApiConnection",
+      "runAfter": { "Actualizar_FlowRunID_en_Excel": ["Succeeded"] },
+      "description": "Notifica al solicitante que su solicitud fue recibida",
+      "inputs": {
+        "host": { "connectionName": "office365", "operationId": "SendEmailV2" },
+        "parameters": {
+          "emailMessage": {
+            "To": "@triggerBody()?['emailSolicitante']",
+            "Subject": "✅ Solicitud @{triggerBody()?['solicitudID']} recibida — @{triggerBody()?['descripcion']}",
+            "Body": "<p>Hola <strong>@{triggerBody()?['nombreSolicitante']}</strong>,</p><p>Tu solicitud de compra ha sido registrada correctamente y está en proceso de aprobación.</p><table style='border-collapse:collapse;width:100%'><tr><td style='padding:8px;border:1px solid #ddd'><strong>ID</strong></td><td style='padding:8px;border:1px solid #ddd'>@{triggerBody()?['solicitudID']}</td></tr><tr><td style='padding:8px;border:1px solid #ddd'><strong>Descripción</strong></td><td style='padding:8px;border:1px solid #ddd'>@{triggerBody()?['descripcion']}</td></tr><tr><td style='padding:8px;border:1px solid #ddd'><strong>Monto</strong></td><td style='padding:8px;border:1px solid #ddd'>@{triggerBody()?['moneda']} @{triggerBody()?['monto']}</td></tr><tr><td style='padding:8px;border:1px solid #ddd'><strong>Niveles de aprobación</strong></td><td style='padding:8px;border:1px solid #ddd'>@{triggerBody()?['nivelesRequeridos']}</td></tr></table><p>Te notificaremos cuando haya una decisión.</p>",
+            "Importance": "Normal",
+            "IsHtml": true
+          }
+        }
+      }
+    },
+
+    "NIVEL_1_Aprobacion": {
+      "type": "OpenApiConnection",
+      "runAfter": { "Enviar_Confirmacion_Solicitante": ["Succeeded"] },
+      "description": "Solicita aprobación al Supervisor (siempre requerido)",
+      "inputs": {
+        "host": { "connectionName": "approvals", "operationId": "WaitForAnApprovalV2" },
+        "parameters": {
+          "approvalType": "Approve/Reject - First to respond",
+          "ApprovalCreationInput/title": "Nivel 1 — @{triggerBody()?['solicitudID']}: @{triggerBody()?['descripcion']}",
+          "ApprovalCreationInput/assignedTo": "@triggerBody()?['n1Aprobador']",
+          "ApprovalCreationInput/details": "**Solicitud de compra requiere tu aprobación (Nivel 1 — Supervisor)**\n\n| Campo | Valor |\n|---|---|\n| ID | @{triggerBody()?['solicitudID']} |\n| Solicitante | @{triggerBody()?['nombreSolicitante']} |\n| Descripción | @{triggerBody()?['descripcion']} |\n| Proveedor | @{triggerBody()?['proveedor']} |\n| Tipo de gasto | @{triggerBody()?['tipoGasto']} |\n| **Monto** | **@{triggerBody()?['moneda']} @{triggerBody()?['monto']}** |\n| Justificación | @{triggerBody()?['justificacion']} |\n\nEsta solicitud requiere **@{triggerBody()?['nivelesRequeridos']} nivel(es)** de aprobación.",
+          "ApprovalCreationInput/enableNotifications": true
+        }
+      }
+    },
+
+    "Registrar_Decision_N1": {
+      "type": "OpenApiConnection",
+      "runAfter": { "NIVEL_1_Aprobacion": ["Succeeded"] },
+      "inputs": {
+        "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+        "parameters": {
+          "source": "me",
+          "drive": "SolicitudesCompras.xlsx",
+          "file": "SolicitudesCompras.xlsx",
+          "table": "tblSolicitudes",
+          "idColumn": "ID",
+          "idValue": "@triggerBody()?['solicitudID']",
+          "item": {
+            "N1_Decision": "@{body('NIVEL_1_Aprobacion')?['outcome']}",
+            "N1_Fecha": "@{utcNow()}",
+            "N1_Comentarios": "@{body('NIVEL_1_Aprobacion')?['responses'][0]?['comments']}"
+          }
+        }
+      }
+    },
+
+    "Verificar_Decision_N1": {
+      "type": "If",
+      "runAfter": { "Registrar_Decision_N1": ["Succeeded"] },
+      "expression": {
+        "and": [{ "equals": ["@body('NIVEL_1_Aprobacion')?['outcome']", "Approve"] }]
+      },
+      "actions": {
+
+        "Verificar_Si_Requiere_N2": {
+          "type": "If",
+          "runAfter": {},
+          "expression": {
+            "and": [{ "greaterOrEquals": ["@triggerBody()?['nivelesRequeridos']", 2] }]
+          },
+          "actions": {
+
+            "NIVEL_2_Aprobacion": {
+              "type": "OpenApiConnection",
+              "runAfter": {},
+              "inputs": {
+                "host": { "connectionName": "approvals", "operationId": "WaitForAnApprovalV2" },
+                "parameters": {
+                  "approvalType": "Approve/Reject - First to respond",
+                  "ApprovalCreationInput/title": "Nivel 2 — @{triggerBody()?['solicitudID']}: @{triggerBody()?['descripcion']}",
+                  "ApprovalCreationInput/assignedTo": "@triggerBody()?['n2Aprobador']",
+                  "ApprovalCreationInput/details": "**Solicitud de compra requiere tu aprobación (Nivel 2 — Director)**\n\nEl Supervisor ya aprobó esta solicitud.\n\n| Campo | Valor |\n|---|---|\n| ID | @{triggerBody()?['solicitudID']} |\n| Solicitante | @{triggerBody()?['nombreSolicitante']} |\n| Descripción | @{triggerBody()?['descripcion']} |\n| Proveedor | @{triggerBody()?['proveedor']} |\n| **Monto** | **@{triggerBody()?['moneda']} @{triggerBody()?['monto']}** |"
+                }
+              }
+            },
+
+            "Registrar_Decision_N2": {
+              "type": "OpenApiConnection",
+              "runAfter": { "NIVEL_2_Aprobacion": ["Succeeded"] },
+              "inputs": {
+                "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                "parameters": {
+                  "source": "me",
+                  "drive": "SolicitudesCompras.xlsx",
+                  "file": "SolicitudesCompras.xlsx",
+                  "table": "tblSolicitudes",
+                  "idColumn": "ID",
+                  "idValue": "@triggerBody()?['solicitudID']",
+                  "item": {
+                    "N2_Decision": "@{body('NIVEL_2_Aprobacion')?['outcome']}",
+                    "N2_Fecha": "@{utcNow()}",
+                    "N2_Comentarios": "@{body('NIVEL_2_Aprobacion')?['responses'][0]?['comments']}"
+                  }
+                }
+              }
+            },
+
+            "Verificar_Decision_N2": {
+              "type": "If",
+              "runAfter": { "Registrar_Decision_N2": ["Succeeded"] },
+              "expression": {
+                "and": [{ "equals": ["@body('NIVEL_2_Aprobacion')?['outcome']", "Approve"] }]
+              },
+              "actions": {
+
+                "Verificar_Si_Requiere_N3": {
+                  "type": "If",
+                  "runAfter": {},
+                  "expression": {
+                    "and": [{ "greaterOrEquals": ["@triggerBody()?['nivelesRequeridos']", 3] }]
+                  },
+                  "actions": {
+
+                    "NIVEL_3_Aprobacion": {
+                      "type": "OpenApiConnection",
+                      "runAfter": {},
+                      "inputs": {
+                        "host": { "connectionName": "approvals", "operationId": "WaitForAnApprovalV2" },
+                        "parameters": {
+                          "approvalType": "Approve/Reject - First to respond",
+                          "ApprovalCreationInput/title": "Nivel 3 — @{triggerBody()?['solicitudID']}: @{triggerBody()?['descripcion']}",
+                          "ApprovalCreationInput/assignedTo": "@triggerBody()?['n3Aprobador']",
+                          "ApprovalCreationInput/details": "**Solicitud de compra requiere tu aprobación final (Nivel 3 — CFO)**\n\nSupervisor y Director ya aprobaron esta solicitud.\n\n| Campo | Valor |\n|---|---|\n| ID | @{triggerBody()?['solicitudID']} |\n| Solicitante | @{triggerBody()?['nombreSolicitante']} |\n| Descripción | @{triggerBody()?['descripcion']} |\n| Proveedor | @{triggerBody()?['proveedor']} |\n| **Monto** | **@{triggerBody()?['moneda']} @{triggerBody()?['monto']}** |"
+                        }
+                      }
+                    },
+
+                    "Registrar_Decision_N3": {
+                      "type": "OpenApiConnection",
+                      "runAfter": { "NIVEL_3_Aprobacion": ["Succeeded"] },
+                      "inputs": {
+                        "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                        "parameters": {
+                          "source": "me",
+                          "drive": "SolicitudesCompras.xlsx",
+                          "file": "SolicitudesCompras.xlsx",
+                          "table": "tblSolicitudes",
+                          "idColumn": "ID",
+                          "idValue": "@triggerBody()?['solicitudID']",
+                          "item": {
+                            "N3_Decision": "@{body('NIVEL_3_Aprobacion')?['outcome']}",
+                            "N3_Fecha": "@{utcNow()}",
+                            "N3_Comentarios": "@{body('NIVEL_3_Aprobacion')?['responses'][0]?['comments']}"
+                          }
+                        }
+                      }
+                    },
+
+                    "Verificar_Decision_N3": {
+                      "type": "If",
+                      "runAfter": { "Registrar_Decision_N3": ["Succeeded"] },
+                      "expression": {
+                        "and": [{ "equals": ["@body('NIVEL_3_Aprobacion')?['outcome']", "Approve"] }]
+                      },
+                      "actions": {
+                        "Aprobar_Solicitud_N3": {
+                          "type": "OpenApiConnection",
+                          "runAfter": {},
+                          "inputs": {
+                            "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                            "parameters": {
+                              "source": "me",
+                              "drive": "SolicitudesCompras.xlsx",
+                              "file": "SolicitudesCompras.xlsx",
+                              "table": "tblSolicitudes",
+                              "idColumn": "ID",
+                              "idValue": "@triggerBody()?['solicitudID']",
+                              "item": { "Estado": "Aprobado", "FechaResolucion": "@{utcNow()}" }
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Rechazar_Solicitud_N3": {
+                            "type": "OpenApiConnection",
+                            "runAfter": {},
+                            "inputs": {
+                              "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                              "parameters": {
+                                "source": "me",
+                                "drive": "SolicitudesCompras.xlsx",
+                                "file": "SolicitudesCompras.xlsx",
+                                "table": "tblSolicitudes",
+                                "idColumn": "ID",
+                                "idValue": "@triggerBody()?['solicitudID']",
+                                "item": { "Estado": "Rechazado", "FechaResolucion": "@{utcNow()}" }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+
+                  },
+                  "else": {
+                    "actions": {
+                      "Aprobar_Solicitud_Sin_N3": {
+                        "type": "OpenApiConnection",
+                        "runAfter": {},
+                        "inputs": {
+                          "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                          "parameters": {
+                            "source": "me",
+                            "drive": "SolicitudesCompras.xlsx",
+                            "file": "SolicitudesCompras.xlsx",
+                            "table": "tblSolicitudes",
+                            "idColumn": "ID",
+                            "idValue": "@triggerBody()?['solicitudID']",
+                            "item": { "Estado": "Aprobado", "FechaResolucion": "@{utcNow()}" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+
+              },
+              "else": {
+                "actions": {
+                  "Rechazar_Solicitud_N2": {
+                    "type": "OpenApiConnection",
+                    "runAfter": {},
+                    "inputs": {
+                      "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                      "parameters": {
+                        "source": "me",
+                        "drive": "SolicitudesCompras.xlsx",
+                        "file": "SolicitudesCompras.xlsx",
+                        "table": "tblSolicitudes",
+                        "idColumn": "ID",
+                        "idValue": "@triggerBody()?['solicitudID']",
+                        "item": { "Estado": "Rechazado", "FechaResolucion": "@{utcNow()}" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+          },
+          "else": {
+            "actions": {
+              "Aprobar_Solicitud_Solo_N1": {
+                "type": "OpenApiConnection",
+                "runAfter": {},
+                "inputs": {
+                  "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+                  "parameters": {
+                    "source": "me",
+                    "drive": "SolicitudesCompras.xlsx",
+                    "file": "SolicitudesCompras.xlsx",
+                    "table": "tblSolicitudes",
+                    "idColumn": "ID",
+                    "idValue": "@triggerBody()?['solicitudID']",
+                    "item": { "Estado": "Aprobado", "FechaResolucion": "@{utcNow()}" }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+      },
+      "else": {
+        "actions": {
+          "Rechazar_Solicitud_N1": {
+            "type": "OpenApiConnection",
+            "runAfter": {},
+            "inputs": {
+              "host": { "connectionName": "excelonlinebusiness", "operationId": "UpdateItem" },
+              "parameters": {
+                "source": "me",
+                "drive": "SolicitudesCompras.xlsx",
+                "file": "SolicitudesCompras.xlsx",
+                "table": "tblSolicitudes",
+                "idColumn": "ID",
+                "idValue": "@triggerBody()?['solicitudID']",
+                "item": { "Estado": "Rechazado", "FechaResolucion": "@{utcNow()}" }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "Notificacion_Final_Solicitante": {
+      "type": "OpenApiConnection",
+      "runAfter": { "Verificar_Decision_N1": ["Succeeded", "Failed"] },
+      "description": "Notifica al solicitante el resultado final (aprobado o rechazado)",
+      "inputs": {
+        "host": { "connectionName": "office365", "operationId": "SendEmailV2" },
+        "parameters": {
+          "emailMessage": {
+            "To": "@triggerBody()?['emailSolicitante']",
+            "Subject": "@{if(equals(body('NIVEL_1_Aprobacion')?['outcome'], 'Approve'), '✅', '❌')} Solicitud @{triggerBody()?['solicitudID']} — Resultado final",
+            "Body": "<p>Hola <strong>@{triggerBody()?['nombreSolicitante']}</strong>,</p><p>Tu solicitud de compra <strong>@{triggerBody()?['solicitudID']}</strong> ha sido procesada.</p><p>Por favor accede a la PowerApp para ver el detalle completo y los comentarios de los aprobadores.</p>",
+            "Importance": "High",
+            "IsHtml": true
+          }
+        }
+      }
+    }
+
+  },
+
+  "outputs": {
+    "solicitudID":    { "type": "string",  "value": "@triggerBody()?['solicitudID']" },
+    "flowRunID":      { "type": "string",  "value": "@variables('flowRunID')" }
+  }
+}
